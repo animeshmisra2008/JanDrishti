@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🪔 JanDrishti
+# JanDrishti
 
 ### AI-Powered Civic Issue Reporting & Resolution
 
@@ -18,7 +18,7 @@
 
 ---
 
-## 📌 The Problem
+##  The Problem
 
 India already has digital platforms for reporting civic and sanitation issues, but the experience doesn't always meet citizens' expectations.
 
@@ -28,46 +28,46 @@ The **Swachhata-MoHUA** app, for example, holds a **2.3-star rating across 66.4K
 
 Citizens routinely face:
 
-- ⏳ Complicated, multi-step reporting processes
-- 🔁 Unreliable experiences and broken flows
-- 🕳️ Limited transparency after submitting complaints
+-  Complicated, multi-step reporting processes
+-  Unreliable experiences and broken flows
+-  Limited transparency after submitting complaints
 
 ---
 
-## 💡 Our Solution
+##  Our Solution
 
 **JanDrishti** is an AI-assisted civic issue reporting platform designed to make **reporting, discovering, tracking, and verifying** local issues simpler.
 
 The citizen journey:
 
 ```
-📸 Upload a photo → 🤖 AI drafts the report → ✅ You review & submit → 🗓️ Track a transparent timeline → ✔️ Verify the resolution
+ Upload a photo →  AI drafts the report →  You review & submit →  Track a transparent timeline →  Verify the resolution
 ```
 
 The platform also provides:
 
-- 🔍 **Nearby issue discovery** — see what's happening around you
-- 🚻 **Public toilet locations** — find facilities instantly
-- 🤝 **Citizen-driven verification** — confirm whether an issue was *actually* fixed
+-  **Nearby issue discovery** — see what's happening around you
+-  **Public toilet locations** — find facilities instantly
+-  **Citizen-driven verification** — confirm whether an issue was *actually* fixed
 
 ---
 
-## ✨ How We Use Google Gemini
+##  How We Use Google Gemini
 
 | Feature | What Gemini Does |
 |---|---|
-| 🖼️ **Image-based issue recognition** | Analyses uploaded photographs and identifies the likely civic issue category |
-| 📝 **Automated report generation** | Generates descriptions, relevant tags, and landmark suggestions from image + location context |
-| 🎯 **Image quality assessment** | Flags blurry, dark, or irrelevant photographs *before* submission |
-| 🔁 **Semantic duplicate detection** | Finds similar reports nearby and suggests existing complaints instead of duplicates |
+|  **Image-based issue recognition** | Analyses uploaded photographs and identifies the likely civic issue category |
+|  **Automated report generation** | Generates descriptions, relevant tags, and landmark suggestions from image + location context |
+|  **Image quality assessment** | Flags blurry, dark, or irrelevant photographs *before* submission |
+|  **Semantic duplicate detection** | Finds similar reports nearby and suggests existing complaints instead of duplicates |
 | ⏖️ **Resolution verification** | Compares before-and-after photographs to determine whether an issue was genuinely addressed |
-| 💬 **Plain-language updates** | Converts complaint status changes into easy-to-understand summaries |
+|  **Plain-language updates** | Converts complaint status changes into easy-to-understand summaries |
 
 > **Human-in-the-loop by design.** Gemini assists citizens rather than making decisions on their behalf — users always retain control over report details and resolution feedback.
 
 ---
 
-## 👥 Who Benefits?
+##  Who Benefits?
 
 JanDrishti is designed for **everyday citizens**, particularly urban communities that need a simpler way to report sanitation and civic problems.
 
@@ -75,17 +75,17 @@ It aims to encourage civic participation by making reporting **accessible**, pro
 
 ---
 
-## 🎯 Expected Impact
+##  Expected Impact
 
-- ⏱️ Reduce the time and effort required to report civic issues
-- ♿ Make civic reporting accessible to more citizens
-- 👀 Improve visibility into neighbourhood problems
-- 🧩 Encourage duplicate-report consolidation
-- 🤝 Increase trust through transparent tracking and evidence-assisted resolution
+-  Reduce the time and effort required to report civic issues
+-  Make civic reporting accessible to more citizens
+-  Improve visibility into neighbourhood problems
+-  Encourage duplicate-report consolidation
+-  Increase trust through transparent tracking and evidence-assisted resolution
 
 ---
 
-## 🛠️ Technology
+##  Technology
 
 | Layer | Stack |
 |---|---|
@@ -99,6 +99,6 @@ It aims to encourage civic participation by making reporting **accessible**, pro
 
 <div align="center">
 
-### 🪔 JanDrishti — *See the problem. Report it. Track the change.*
+###  JanDrishti — *See the problem. Report it. Track the change.*
 
 </div>
