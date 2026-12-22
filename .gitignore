@@ -1,4 +1,50 @@
-# Keep these out of version control
-README.md
+# --- Secrets / environment ---
+.env
+.env.*
+!.env.example
+**/.env
+!**/.env.example
+
+# --- Python / backend ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+backend/.venv/
+backend/venv/
+backend/var/
+backend/*.db
+backend/*.sqlite3
+
+# --- Android ---
+android/.gradle/
+android/local.properties
+android/.idea/
+android/build/
+android/app/build/
+android/**/build/
+android/captures/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# --- Node / dashboard ---
+dashboard/node_modules/
+dashboard/dist/
+dashboard/.vite/
+dashboard/*.tsbuildinfo
+
+# --- Editors / OS ---
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# --- Research artifacts / local context (never commit) ---
 CONTEXT.md
 Rea-Swachhata-MoHUA/
+*.hprof

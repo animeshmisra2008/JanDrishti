@@ -1,0 +1,30 @@
+[project]
+name = "jandrishti-backend"
+version = "0.1.0"
+description = "JanDrishti civic issue reporting backend (FastAPI, PostgreSQL/PostGIS)"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "sqlalchemy",
+  "alembic",
+  "psycopg[binary]",
+  "pydantic",
+  "pydantic-settings",
+  "email-validator",
+  "python-multipart",
+  "PyJWT",
+  "Pillow",
+  "boto3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+  "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

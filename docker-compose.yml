@@ -1,0 +1,81 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-jandrishti}
+      POSTGRES_USER: ${POSTGRES_USER:-jandrishti}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jandrishti_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  minio:
+    image: minio/minio:latest
+    profiles: ["minio"]
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-jandrishti_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-jandrishti_minio_secret}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-jandrishti}:${POSTGRES_PASSWORD:-jandrishti_dev_password}@db:5432/${POSTGRES_DB:-jandrishti}
+      JWT_SECRET: ${JWT_SECRET:-change-me-dev-jwt-secret-at-least-32-chars}
+      OTP_HASH_SECRET: ${OTP_HASH_SECRET:-change-me-dev-otp-secret-at-least-32-chars}
+      OTP_DEV_MODE: ${OTP_DEV_MODE:-true}
+      OTP_DEV_CODE: ${OTP_DEV_CODE:-123456}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      MEDIA_STORAGE: ${MEDIA_STORAGE:-local}
+      MEDIA_ROOT: /app/var/media
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://minio:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-jandrishti_minio}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-jandrishti_minio_secret}
+      S3_BUCKET: ${S3_BUCKET:-jandrishti-media}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "8000:8000"
+    volumes:
+      - media_data:/app/var/media
+
+  dashboard:
+    build:
+      context: ./dashboard
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:80"
+
+volumes:
+  postgres_data:
+  media_data:
+  minio_data:

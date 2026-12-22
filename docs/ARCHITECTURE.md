@@ -1,126 +1,155 @@
 # JanDrishti — System Architecture
 
-**Stack Target:** React + TypeScript + Tailwind CSS (PWA) | Python + FastAPI | PostgreSQL | Google Gemini API | Google Maps Platform | Google Cloud Run
+**Target stack:** Native Android (Kotlin, Jetpack Compose) · React + TypeScript operator dashboard · Python FastAPI backend · PostgreSQL + PostGIS · S3-compatible object storage · Docker Compose for local development.
+
+**No AI layer exists.** There is no Gemini/Azure AI/LLM/ML dependency, no embeddings, no vector store, and no AI-generated content or judgements anywhere in the system.
 
 ---
 
-## 1. Architectural Decisions & Stack Trade-Offs
-
-### Reconciling Mobile Audit Context (`CONTEXT.md`) with Web/PWA Stack
-`CONTEXT.md` captures defects from a native Android app (`WorkManager`, `EncryptedSharedPreferences`, `Photo Picker`, `48dp` rules). Implementing JanDrishti as a **mobile-first React + TypeScript PWA** on **FastAPI + PostgreSQL + Cloud Run** introduces deliberate trade-offs:
-
-| Domain | Native Android Reference (`CONTEXT.md`) | JanDrishti PWA + FastAPI Architecture | Trade-Off & Mitigation |
-|---|---|---|---|
-| **Photo Capture / Picker** | Android Photo Picker (`ACTION_PICK_IMAGES`), zero `READ_EXTERNAL_STORAGE` | `<input type="file" accept="image/*" capture="environment">` / File Picker | Chromium on Android invokes the OS Photo Picker automatically with zero storage permissions. Trade-off: no custom live camera overlay; acceptable for `<30s` MVP. |
-| **Offline Queue** | OS-scheduled `WorkManager` | **IndexedDB outbox** + Service Worker Background Sync (where supported) + foreground flush on `online`/app load | Browsers cannot guarantee background execution after tab termination on all OSes (notably iOS Safari). Mitigation: persist drafts/blobs in IndexedDB across restarts and auto-flush immediately on reopen/reconnect. Wrap in TWA/Capacitor post-MVP if OS-level background upload is required. |
-| **Credential Storage** | Android Keystore `EncryptedSharedPreferences` | **In-memory short-lived JWT access token (`15m`)** + **`HttpOnly; Secure; SameSite=Lax` rotating refresh cookie** | Browser `localStorage` is vulnerable to XSS; `HttpOnly` cookies keep refresh tokens invisible to JS. Access token stays in React state/memory only. |
-| **Touch Targets** | `48dp × 48dp` | `min-h-12 min-w-12` (`48px × 48px` CSS pixels) | CSS pixels map directly to density-independent sizing across mobile viewports (`width=device-width, initial-scale=1`). |
-| **Maps & Geocoding** | Google Maps Android SDK | Google Maps JavaScript API (`@vis.gl/react-google-maps` or REST proxy) + Backend Geocoding/Places proxy | Backend proxy keeps Google Maps server keys off the client where possible; browser restricts Maps JS API key by HTTP referrer. |
-| **Geospatial Queries** | Native/API radius filter | PostgreSQL indexed bounding-box + SQL **Haversine** formula | Avoids mandatory PostGIS extension setup on managed hackathon Postgres while keeping radius queries accurate and fast (`<20ms` for MVP scale). Upgrade path to PostGIS `GEOGRAPHY(Point, 4326)` is non-breaking. |
-
-### Architecture Guardrails
-- **Modular monolith backend:** Clean FastAPI routers, service layer, repository/DB layer, and AI adapter module — zero unnecessary microservices.
-- **Server-side AI & secrets:** Gemini API key and OTP provider secrets exist exclusively on FastAPI.
-- **Deterministic state:** Database transactions and explicit FastAPI guards own authentication, report creation, duplicate linkage, and status transitions; Gemini outputs are strictly advisory.
-
----
-
-## 2. High-Level System Architecture
+## 1. Architectural Overview
 
 ```text
-+-------------------------------------------------------------------+
-|                   Citizen Browser / Mobile PWA                    |
-|  React + TypeScript + Tailwind CSS + Vite PWA                     |
-|  - Shell (<1s load) & i18n (9+ Indian languages)                  |
-|  - Photo Capture/Picker + Client Resize & EXIF Strip              |
-|  - IndexedDB Offline Draft & Outbox Queue                         |
-|  - In-Memory Access Token + HttpOnly Refresh Cookie               |
-+------------------------+-----------------------+------------------+
-                         | HTTPS (15-30s timeout)| Maps JS SDK (Referrer-restricted)
-                         v                       v
-+----------------------------------------+   +----------------------+
-|     Google Cloud Run: FastAPI API      |   | Google Maps Platform |
-|  - Auth & OTP Module (JWT + Rotation)  |   | (Map Tiles/Pin UI)   |
-|  - Reports, Toilets & Discovery API    |   +----------------------+
-|  - Idempotency Guard                   |
-|  - Structured Redacting Logger         |
-|  - Gemini AI Orchestrator (Strict JSON)|
-|  - Geocoding / Places Proxy            |
-+--------+--------------------+----------+
-         |                    |
-         v                    v
-+----------------+   +-------------------------------+
-|  PostgreSQL    |   | External Managed APIs         |
-|  - Users       |   | - Google Gemini API           |
-|  - Reports     |   |   (Vision + Text structured)  |
-|  - Evidence    |   | - Google Maps Geocoding/Places|
-|  - Toilets     |   | - Google Cloud Storage (Media)|
-|  - Idempotency |   | - SMS OTP Gateway (Mock/Prod) |
-+----------------+   +-------------------------------+
+        +-----------------------------------+
+        |   Android Citizen App (primary)   |
+        |   Kotlin · Jetpack Compose M3     |
+        |   Hilt · Retrofit/OkHttp · Room   |
+        |   WorkManager · CameraX · DataStore|
+        +----------------+------------------+
+                         | HTTPS JSON / multipart (20-30s timeout)
+                         v
++----------------------------------+       +------------------------------+
+| FastAPI Modular Monolith (:8000) |<------| Operator Dashboard (React TS)|
+|  api/v1 routers                  | HTTPS |  Vite · Tailwind · TanStack  |
+|  services (business rules)       |       |  Query · RHF · Zod · Router  |
+|  repositories (SQLAlchemy/PostGIS)|      +------------------------------+
+|  core (security, logging, errors)|
++------+-----------------+---------+
+       |                 |
+       v                 v
++----------------+  +----------------------+
+| PostgreSQL 16  |  | S3-compatible storage|
+| + PostGIS 3.4  |  | (MinIO in compose;   |
+| geography,     |  |  local disk default) |
+| GIST index     |  +----------------------+
++----------------+
 ```
 
----
-
-## 3. Component Responsibilities
-
-### 3.1 Frontend (`frontend/` — React + TypeScript + Tailwind)
-- **`app/` & `router/`:** Lightweight SPA routes (`/`, `/discover`, `/toilets`, `/report`, `/reports/:id`, `/my-reports`, `/profile`) with lazy-loaded heavy views (maps) so initial bundle loads in `<1s`.
-- **`features/auth/`:** `+91` phone input (`[6-9]\d{9}`), persistent inline errors, non-blocking Back navigation during OTP countdown, silent refresh interceptor (never auto-retrying `4xx`).
-- **`features/report/`:** Photo picker/camera input, canvas-based image compression (`<=1280px`, JPEG ~`0.8`, strips EXIF GPS/device tags), Gemini pre-fill integration, searchable 12-category picker, editable address/landmark/description, sticky unclipped `Submit` CTA.
-- **`features/offline/`:** IndexedDB wrapper (`drafts` and `outbox` stores), `Idempotency-Key` UUID generator, online/offline listener, bounded `AbortController` (`25s` timeout), queue UI badge.
-- **`features/discovery/`:** Guest-accessible Nearby Issues and Public Toilets map/list, loading skeletons, `0`-result empty states with `Expand Radius` & `Retry`.
-- **`features/i18n/`:** Locale context + lazy JSON dictionaries (`en`, `hi`, `mr`, `ta`, `te`, `kn`, `bn`, `gu`, `ml`, `pa`), accessible language selector modal with explicit Close button.
-
-### 3.2 Backend (`backend/` — Python + FastAPI)
-- **`api/v1/`:** Versioned REST endpoints with Pydantic v2 request/response validation and unified error envelope.
-- **`core/security.py`:** JWT mint/verify (`HS256` or `RS256`), refresh token hashing + rotation + reuse detection, OTP rate limiting (`max 5 requests / 15m` per phone/IP).
-- **`core/logging.py`:** JSON structured logging with mandatory redaction filter stripping `Authorization`, `Cookie`, OTPs, phone numbers, emails, API keys, and raw high-precision coordinates in production.
-- **`services/ai_service.py`:** Google GenAI SDK wrapper enforcing JSON schema outputs, `15s` Gemini timeout, deterministic post-validation (category enum check, max tag count, character limits), and safe fallbacks.
-- **`services/storage_service.py`:** Media upload abstraction (`GCSStorage` in Cloud Run, `LocalDiskStorage` in local dev) validating MIME magic bytes (`image/jpeg`, `image/png`, `image/webp`) and max file size (`5 MB`).
-- **`services/report_service.py`:** Idempotency lookup, spatial bounding-box + Haversine query, atomic status transition state machine, citizen verification gate.
-- **`services/geo_service.py`:** Google Geocoding & Places Autocomplete proxy with short-query (`<=3` comma segments) support and graceful coordinate-only fallback.
+Single backend serves both clients through one versioned contract (`docs/API_SPEC.md`), keeping Android and dashboard development independent.
 
 ---
 
-## 4. Key Data Flows
+## 2. Component Responsibilities
 
-### 4.1 Photo-First Reporting Flow
-1. Citizen picks/captures image → client resizes to max `1280px` & strips EXIF via `<canvas>` export (`blob`).
-2. Client obtains coarse/precise browser coordinates (or manual locality center).
-3. Client uploads image + rounded coords (e.g., 4 decimals ~11m for landmark lookup) to `POST /api/v1/ai/analyze-report-image`.
-4. Backend stores temporary/draft upload or analyzes bytes in-memory with Gemini Vision + reverse geocodes landmark via Google Maps Geocoding.
-5. Backend returns validated JSON: `{ quality_check, suggested_category, tags, draft_description, suggested_landmark, ai_confidence }`.
-6. Client populates editable form; concurrently queries `GET /api/v1/reports/duplicates?lat=...&lng=...&category=...&q=...` to check nearby open reports.
-7. Citizen edits if needed and taps **Submit** → `POST /api/v1/reports` with `Idempotency-Key`.
+### 2.1 Android application (`android/`)
+Native Kotlin app, feature-based packages with manual dependency injection via Hilt.
 
-### 4.2 Offline Outbox Flow
-1. If `navigator.onLine === false` OR `POST /api/v1/reports` times out (`25s`) / fails with `5xx`/network error:
-   - Report payload + compressed photo `Blob` + `Idempotency-Key` remain in IndexedDB `outbox` with `status = "queued"`.
-   - **Never** queue or auto-retry `4xx` validation/auth errors (`400`, `401`, `403`, `422`); mark `failed` with inline user action (e.g., "Sign in again to send").
-2. When `window` receives `online` event, app launches, or user taps **Retry**:
-   - Outbox worker acquires lock, sets item `submitting`, uploads photo via `POST /api/v1/media` (if not already uploaded), then calls `POST /api/v1/reports` with the same `Idempotency-Key`.
-   - On `200`/`201`, removes item from `outbox` and updates local cache.
+```text
+android/
+├── app/                      # Application, MainActivity, NavHost, DI entry
+└── core/
+    ├── common/               # Result wrappers, formatters, constants
+    ├── database/             # Room database, Draft/Outbox/Cache DAOs & entities
+    ├── datastore/            # Preferences DataStore for tokens & preferences
+    ├── designsystem/         # Material3 theme, colors, reusable components
+    ├── location/             # Android LocationManager wrapper, permission helpers
+    └── network/              # Retrofit API, OkHttp auth interceptor, DTOs, mappers
+└── feature/
+    ├── nearby/               # Nearby dashboard (list + schematic map)
+    ├── reports/              # Camera capture, report form, duplicates, submitted
+    ├── tracking/             # Report detail, timeline, support, verification
+    ├── toilets/              # Public toilet discovery with filters
+    ├── authentication/       # Phone + OTP sign-in
+    └── profile/              # Profile, language preference, own reports, sign out
+```
 
-### 4.3 Authentication Flow
-1. Guest visits `/` → `GET /api/v1/reports` & `GET /api/v1/toilets` succeed with zero auth cookies/headers.
-2. Citizen attempts write action → enters `+91` 10-digit number → `POST /api/v1/auth/otp/request`.
-3. Citizen enters 6-digit OTP → `POST /api/v1/auth/otp/verify`.
-4. Backend verifies OTP (constant-time comparison), upserts `users` row, issues:
-   - JSON body: `{ access_token, expires_in: 900, user }`
-   - Header: `Set-Cookie: jd_refresh=<opaque_token>; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth`
-5. When access token nears expiry or returns `401`, client calls `POST /api/v1/auth/refresh` once; backend rotates refresh token family and returns fresh access token.
+- **UI layer:** Compose screens + ViewModels exposing `StateFlow<UiState>`.
+- **Domain layer:** Use cases / pure validators (phone regex, title/description, photo checks, status labels).
+- **Data layer:** Retrofit remote source, Room local source, DataStore session; repositories combine them.
+- **Offline sync:** `ReportOutbox` table in Room + `SyncOutboxWorker` (WorkManager, `CONNECTED` constraint, exponential backoff, unique work name). Worker uploads image → creates report with stored `Idempotency-Key` → marks `SUBMITTED` with returned tracking code, or `FAILED` with error. HTTP `4xx` stops automatic retry; network/`5xx` retries with backoff.
+- **No storage permissions:** CameraX writes into app-private `filesDir`; picker uses `ActivityResultContracts.PickVisualMedia` (Photo Picker).
+- **Location:** Platform `LocationManager` (precise or approximate), graceful fallback to manual locality/default demo location. No Google Maps SDK/API key is required; "Map" view is a deterministic schematic plotting relative coordinates.
+- **String resources:** all user-facing strings in `res/values/strings.xml`, ready for translation into the 10 supported locales.
+
+### 2.2 Operator dashboard (`dashboard/`)
+Separate React application for sanitation operators.
+- **Routing:** React Router (`/login`, `/`, `/reports/:id`), protected layout.
+- **Server state:** TanStack Query for fetching/caching/invalidation.
+- **Forms/validation:** React Hook Form + Zod (login, filters, status actions, resolution upload).
+- **UI:** Tailwind CSS + shadcn/ui-style local components (button, card, badge, input, select, table, dialog); desktop command-centre layout.
+- **Auth:** Access token held in memory; refresh token stored in `localStorage` (dashboard-only; contains no PII). Automatic single refresh on `401`; never retries other `4xx`.
+- **API base URL:** `VITE_API_BASE_URL` (default `http://localhost:8000`).
+
+### 2.3 Backend (`backend/`)
+Modular monolith:
+```text
+backend/app/
+├── main.py               # FastAPI app, middleware, routers, exception handlers
+├── core/                 # settings, database, security (JWT/OTP hashing), logging, errors
+├── models/               # SQLAlchemy 2.0 ORM models + enums
+├── schemas/              # Pydantic v2 request/response models
+├── api/v1/               # Routers: health/config, auth, users, locations, media, reports, toilets, operator
+├── services/             # Business logic: auth, reports, duplicates, operator workflow, media, geo
+├── repositories/         # DB queries incl. PostGIS spatial queries
+├── data/                 # Bundled locality table & categories/status/language constants
+├── storage/              # StorageBackend: LocalStorage / S3Storage (boto3)
+└── seed.py               # Idempotent demo seed (operator, citizen, reports, toilets, images)
+```
+- **Determinism:** report lifecycle transitions are validated in services and applied within a DB transaction. No ML components.
+- **Spatial queries:** `reports.location` and `public_toilets.location` are `geography(Point, 4326)` populated by triggers from `latitude`/`longitude`, GIST-indexed. PostgreSQL path uses `ST_DWithin(location, ST_SetSRID(ST_MakePoint(:lng,:lat),4326)::geography, :radius)` and `ST_Distance(...)` for ordering. A pure-Python haversine fallback exists only for SQLite test/quick-local mode.
+- **Auth:** OTP hashed with HMAC-SHA256 (`OTP_HASH_SECRET`); compare with `hmac.compare_digest`; 5-minute expiry; 5 attempts; request rate-limit 5/15 min. `OTP_DEV_MODE=true` returns `dev_otp` and uses `OTP_DEV_CODE` (default `123456`) — forbidden in production.
+- **Tokens:** JWT access (HS256, 15 min) + opaque refresh (14 days, stored SHA-256 hash, rotation + family reuse detection). Logout revokes family.
+- **Media:** Pillow validation (decode, dimensions), re-encode to strip metadata, 5 MB cap, MIME allowlist; local disk (`MEDIA_ROOT`, served by FastAPI) or S3-compatible (MinIO) via `boto3`.
+- **Idempotency:** `idempotency_keys` table stores user, key, request hash, response status/body.
+- **Duplicate detection:** SQL radius query + same category + optional word-token overlap (stop-words removed); factual explanation string. Never merges.
+- **Errors/logging:** unified JSON envelope; request-id middleware; production logger redacts Authorization/Cookie headers, OTPs, tokens, phones, emails, coordinates.
+
+### 2.4 Database (`backend/alembic/`)
+PostgreSQL 16 with PostGIS. Alembic owns schema creation in production; `Base.metadata.create_all` is used for SQLite test/quick-local mode. See `docs/DATABASE_SCHEMA.md`.
 
 ---
 
-## 5. Deployment Architecture (Google Cloud Run)
+## 3. Key Data Flows
 
-- **Frontend Hosting:** Built static Vite bundle served via Cloud Run (Nginx/FastAPI static mount for single-container hackathon simplicity, or Firebase Hosting / Cloud Storage CDN). **Single Cloud Run service serving FastAPI + built React static assets** eliminates CORS/cookie cross-site friction (`SameSite=Lax` works natively on same origin) and deploys in one `gcloud run deploy` command.
-- **Database:** Cloud SQL for PostgreSQL (or managed PostgreSQL e.g. Neon/Supabase with TLS `sslmode=require`).
-- **Media Bucket:** Google Cloud Storage bucket with private object access + signed/proxied read URLs (or public-read prefix strictly for sanitised report images without user PII).
-- **Secrets:** Cloud Run Secret Manager environment injection (`GEMINI_API_KEY`, `JWT_SECRET`, `DATABASE_URL`, `MAPS_SERVER_API_KEY`, `OTP_PROVIDER_KEY`).
+### 3.1 Photo-first report (online)
+1. CameraX capture → local file; or Photo Picker → copy into app cache.
+2. Client decodes bounds, checks size/type/min dimensions, samples brightness → optional dim hint.
+3. User selects category (chips), enters title/description; location fetched or manual; `/locations/reverse` fills address/ward.
+4. Draft autosaved to Room. `/reports/duplicates` queried; candidates shown with "Support instead" or dismiss.
+5. Submit (auth required; guest redirected to Sign in, draft retained):
+   - Save/update Room draft as `QUEUED`, generate `Idempotency-Key`.
+   - Enqueue `SyncOutboxWorker`.
+6. Worker: `POST /media` (multipart) → `POST /reports` (`Idempotency-Key`, media_id) → store returned `tracking_code`; mark `SUBMITTED`. UI navigates to Submitted screen when confirmed. On network failure → `QUEUED`/retry; on `4xx` → `FAILED` with inline reason and Retry/Edit.
 
-### Single-Service Same-Origin Advantage for MVP
-Serving the React build from FastAPI (or behind one Cloud Run URL / Firebase rewrite) gives:
-1. Same-origin `HttpOnly` refresh cookies without third-party cookie blocking on Safari/Chrome.
-2. Single deployment pipeline and healthcheck.
-3. Clean separation in source directories (`frontend/` and `backend/`) so splitting into independent CDN + API services post-hackathon takes zero code changes.
+### 3.2 Operator resolution & citizen verification
+1. Operator uploads `POST /media` (`kind=resolution`) → `POST /operator/reports/{id}/resolve` (status must be `in_progress`).
+2. Backend sets `resolved`, links resolution media, appends timeline event.
+3. Citizen's report detail shows before/after photos + resolution note and Accept/Reopen controls.
+4. `POST /reports/{id}/verification` transitions to `verified` or `reopened` (note required), appends event/verification row. Only reporter allowed.
+
+### 3.3 Public toilet discovery
+Client sends lat/lng/radius/filters → backend PostGIS radius query sorted by distance → list cards with distance, open hours, amenities, "Get directions" (`geo:` intent).
+
+---
+
+## 4. Deployment & Environments
+
+### Local development
+- **Docker Compose (recommended parity):** `db` (postgis/postgis:16-3.4-alpine), `minio` (S3-compatible; optional profile), `backend` (builds `backend/Dockerfile`, runs Alembic upgrade + uvicorn), `dashboard` (builds `dashboard/Dockerfile`, nginx serving Vite build). Android connects to host `10.0.2.2:8000` from emulator or LAN IP from device.
+- **No-Docker quick path (this machine / constrained laptops):** run backend with `DATABASE_URL=sqlite+pysqlite:///./var/jandrishti.db` and `AUTO_CREATE_TABLES=true`; media stored on local disk under `backend/var/media`. This path is for quick setup/tests only; PostGIS features require Postgres.
+
+### Production (suggested)
+Google Cloud Run (single backend container + static dashboard behind same domain/CDN reverse proxy), Cloud SQL for PostgreSQL with PostGIS enabled, S3-compatible object storage (GCS XML API interoperability or S3), Secret Manager for `DATABASE_URL`, `JWT_SECRET`, `OTP_HASH_SECRET`, S3 keys. `OTP_DEV_MODE=false` and a real SMS provider adapter are required before public deployment.
+
+---
+
+## 5. Architectural Decisions & Trade-offs
+
+| Decision | Why | Trade-off / mitigation |
+|---|---|---|
+| Native Android over PWA | User requirement; CameraX, WorkManager, Room, and robust background sync. | Higher setup cost; mitigated by single app module with package-based features and stable API contract. |
+| Single backend for both clients | Small team, one contract, fewer moving parts. | None significant at this scale. |
+| PostGIS geography instead of lat/lng-only | Accurate distance, indexed radius queries, future clustering. | Local tests can run on SQLite haversine fallback; production requires Postgres/PostGIS provided by Compose. |
+| Deterministic duplicate detection | No AI; explainable, testable, cheap. | Less semantic than embeddings; acceptable by product decision; optional perceptual hashes listed as future deterministic enhancement. |
+| Schematic map (Canvas) in Android | No paid Maps SDK/API key required for local dev. | Not a street basemap; a real map provider can replace the composable later behind an interface. |
+| Local disk storage default, S3 option | Zero paid dependencies; MinIO available in Compose for S3 parity. | Multi-instance production must use S3-compatible storage. |
+| Dev OTP returned only in dev mode | Hackathon/demo usability without SMS dependency. | Must be disabled in production; documented and env-gated. |

@@ -1,115 +1,112 @@
 # JanDrishti — Product Requirements Document (PRD)
 
 **Product Name:** JanDrishti  
-**Document Status:** MVP Architecture & Product Definition  
-**Canonical Context Reference:** `CONTEXT.md` (derived from sanitised baseline civic reporting audit; zero proprietary code or third-party integrations)
+**Document Status:** Revised foundation — Android-first, AI-free  
+**Supersedes:** Earlier AI-assisted draft. All AI/Gemini/Azure AI functionality is removed by product decision.
 
 ---
 
 ## 1. Product Vision & Positioning
 
-**JanDrishti** is an independent, citizen-first civic issue reporting and resolution platform that connects local sanitation and infrastructure problems with transparent action and verifiable resolution.
+**JanDrishti** is an independent, citizen-first civic issue reporting and resolution platform. It connects local sanitation and civic problems with transparent action and verifiable resolution.
 
-Existing civic reporting systems fail citizens through slow startup, forced authentication before browsing, unsearchable category lists, brittle connectivity handling, opaque status updates, and resolution closures without verifiable proof. JanDrishti solves these structural failures with a **photo-first, offline-resilient, AI-assisted web application (PWA)** built around citizen trust.
+> **Positioning note:** JanDrishti is an independent product. It is **not** an official municipal application and has **no** integration with any municipal authority unless such an integration is explicitly implemented and announced.
 
-### Core Citizen Journey
-
-**Onboarding → Reporting → Submission → Tracking → Resolution**
+The baseline study of an existing civic reporting app identified recurring failures: slow startup, forced sign-in before browsing, unsearchable category lists, fragile network handling, opaque status updates, and resolutions closed without verifiable evidence. JanDrishti is built around the citizen to fix those failures without recreating the original application.
 
 ### Product Principles
 
-1. **Citizen-first, not bureaucracy-first:** Immediate read-only local discovery without login walls or forced profile completion.
-2. **Photo-first, not form-first:** Capture or select a photo first; Gemini Vision drafts category, tags, description, and landmark hints in seconds.
-3. **Transparent, not opaque:** Plain-language status timelines, public nearby issue feeds, and before/after visual evidence.
-4. **Offline-resilient, not network-dependent:** Local draft persistence and queued outbox retries survive poor cellular connections and app restarts.
-5. **AI-assisted, not AI-controlled:** Gemini proposes structured drafts, duplicate matches, and before/after comparisons; citizens and deterministic backend rules own every decision.
-6. **Privacy-conscious by default:** Zero production PII/coordinate/token logging, minimal permissions, EXIF scrubbing, and server-side AI credentials.
-7. **Accessible to all citizens:** `48px × 48px` minimum touch targets, WCAG AA contrast, screen-reader semantics, and 9+ Indian languages.
+1. **Citizen-first, not bureaucracy-first** — the citizen controls what is reported and whether a fix is accepted.
+2. **Photo-first, not form-first** — capture/attach a photo, pick a category, add a short description and location.
+3. **Transparent, not opaque** — every status change is recorded in a chronological timeline with plain-language labels.
+4. **Offline-resilient, not network-dependent** — drafts and pending reports persist locally and sync when connectivity returns.
+5. **Deterministic, not AI-driven** — categories are chosen by citizens, descriptions are written by citizens, duplicates are found with distance + category rules, and resolution is verified by citizens inspecting before/after photos. **JanDrishti contains no AI, LLM, ML, embeddings, or automated image judgement.**
+6. **Privacy-conscious by default** — no production logging of OTPs, tokens, phone numbers, emails, or exact coordinates; photo EXIF is stripped.
+7. **Accessible to all citizens** — 48dp × 48dp minimum touch targets, meaningful accessibility labels, WCAG AA contrast, scalable text, and localisation-ready resources.
 
 ---
 
 ## 2. Target Users & Personas
 
-### Persona 1: Daily Commuter / Resident (Primary Reporter)
-- **Context:** Sees overflowing garbage or open drains on a morning walk or commute using a mid-range Android phone on intermittent 4G.
-- **Needs:** Report an issue in under 30 seconds without typing paragraphs or scrolling through 21 categories; reliable upload even if signal drops in transit.
-
-### Persona 2: Curious / Cautious Citizen (Guest Explorer)
-- **Context:** Wants to check whether a neighborhood issue has already been reported or locate the nearest usable public toilet before stepping out.
-- **Needs:** Instant app load (`<1s`), no mandatory OTP gate to view local issues/toilets, clear empty states, and ability to upvote or add a photo later.
-
-### Persona 3: Accessibility & Vernacular-First User
-- **Context:** Prefers Hindi, Marathi, Tamil, Telugu, Kannada, Bengali, Gujarati, Malayalam, or Punjabi; may rely on large system fonts or TalkBack/screen readers.
-- **Needs:** Unclipped multilingual UI, reliable language switcher with clear Close control, high-contrast labels, and large touch targets.
-
-### Persona 4: Civic Operator / Verifier (MVP Admin/Mock Responder Role)
-- **Context:** Reviews incoming reports, updates work status, and uploads "after" cleanup photos so citizens can verify completion.
-- **Needs:** Clear complaint queue, duplicate clusters, location pin + landmark, and structured evidence upload.
+| Persona | Context | Primary Needs |
+|---|---|---|
+| **Resident / Commuter (Citizen Reporter)** | Sees an overflowing bin or blocked drain during a commute on intermittent mobile data. | Report in under 30 seconds; never lose a draft when the network drops; know the report was actually received. |
+| **Cautious Explorer (Guest)** | Wants to check nearby issues or locate a usable public toilet before signing in. | Browse nearby reports and toilets immediately without login; sign in only to submit, support, or manage profile. |
+| **Sanitation Operator** | Reviews incoming complaints on a desktop dashboard, assigns teams, posts updates, uploads resolution proof. | Filterable queue, clear report detail with location and photo, one-click status progression, resolution photo upload. |
+| **Citizen Verifier** | Receives an update that their issue is fixed and must judge the evidence. | Side-by-side before/after photos, clear Accept or Reopen choice. |
 
 ---
 
-## 3. Core User Journeys
+## 3. Core Citizen Journey
 
-### Journey 1: Instant Onboarding & Guest Discovery
-1. User opens JanDrishti → app renders shell in `<1s` with zero artificial splash delays.
-2. Optional pre-prompt explains location usage; user grants Approximate or Precise location OR searches locality manually (including short `<=3`-segment place names).
-3. User immediately browses nearby reported issues and public toilets in read-only guest mode.
-4. Language selector (9+ Indian languages) is accessible from header/onboarding with smooth scrolling and an explicit Close button.
+**Nearby / Onboarding → Report → Submit → Track → Verify Resolution**
 
-### Journey 2: Under-30-Second Photo-First Reporting
-1. Citizen taps **Report Issue** (`48px+` primary CTA). If unauthenticated, prompts streamlined `+91` OTP login (or allows drafting first and authenticating at submission—P0 prompts OTP before submit/at report entry while preserving draft).
-2. Citizen takes a photo or chooses one via the OS Photo Picker (no legacy storage permissions).
-3. Client validates basic file constraints, compresses/strips EXIF metadata, and uploads to `/api/v1/ai/analyze-report-image`.
-4. Gemini Vision checks image quality (blurry/dark/irrelevant warning), suggests top category + tags, drafts a concise issue description, and combines image context + reverse-geocoded coordinates to suggest a landmark.
-5. Citizen reviews/edits category (searchable selector), tags, landmark/address, map pin, and description; sees any nearby semantic/spatial duplicate suggestions ("Similar open report 50m away — upvote instead?").
-6. Citizen taps unclipped sticky **Submit** CTA.
+### Journey A — Guest discovery (no account)
+1. Open the Android app → Nearby dashboard loads immediately with the last known location (default Indiranagar, Ward 80 demo area if location is denied).
+2. Browse nearby open reports (list or schematic map) and nearby public toilets.
+3. Tap a report to view details, photos, status timeline, and support count. Guests can read everything; write actions prompt sign-in.
 
-### Journey 3: Offline-Resilient Submission
-1. If offline or experiencing a network timeout (`15–30s` bound), the report and photo blob persist in the IndexedDB outbox (`queued`).
-2. User sees clear status badges (`Queued`, `Submitting`, `Submitted`, `Failed`) across app restarts.
-3. On reconnect or app reopen, the outbox submits with an `Idempotency-Key` so retries never create duplicate records.
+### Journey B — Photo-first reporting
+1. From Nearby, tap the orange **Report an issue** button (or bottom-nav entry).
+2. Capture a photo in-app with CameraX or choose one with the Android Photo Picker. No legacy storage permission is requested.
+3. Client performs deterministic checks (file size, MIME type, decodable image, minimum dimensions, average brightness sample) and may show a helpful hint (e.g. "Photo looks dim — retake in brighter light or submit anyway").
+4. Citizen picks a category chip, writes a title and short description, confirms location/landmark, and sees deterministic similar-report suggestions (same category, within radius, still open) with the option to support the existing report instead.
+5. If the citizen is a guest, submitting prompts sign-in; the draft is already saved locally in Room.
+6. On submit, the report is saved to the Room outbox with an idempotency key and handed to WorkManager. The app **never claims submission until the backend confirms** and returns a tracking code.
+7. Confirmation screen shows the tracking code, current status, and "What happens next".
 
-### Journey 4: Tracking & Citizen-Verified Resolution
-1. Citizen opens **My Reports** or **Nearby Issues** (safe `0`-report empty states with zero null crashes).
-2. Timeline displays plain-language status steps (`Submitted` → `Acknowledged` → `In Progress` → `Resolved — Pending Your Verification` → `Verified & Closed` / `Reopened`).
-3. When marked resolved with an "after" photo, Gemini Vision generates an advisory before-and-after comparison summary.
-4. Citizen explicitly chooses **Accept Resolution** or **Reopen Issue** with a reason. AI never auto-closes a complaint.
+### Journey C — Tracking & citizen-verified resolution
+1. **Profile → Your reports** lists the citizen's reports with status badges.
+2. Report detail shows the original photo, category, title, description, location, support count, and full status timeline.
+3. When an operator resolves the report with an "after" photo, the detail screen shows **Before** and **After** photographs and the resolution note.
+4. The reporter explicitly taps **Accept resolution** (→ `verified`) or **Reopen issue** with a required reason (→ `reopened`). No automated system makes this decision.
+
+### Journey D — Operator resolution (dashboard)
+1. Operator signs in with phone + OTP on the React dashboard.
+2. Reviews the queue with status/category/search filters and summary cards.
+3. Opens a report, assigns it to a team (`submitted`/`in_review`/`reopened` → `assigned`), starts work (`assigned` → `in_progress`), posts progress updates, or rejects with a reason.
+4. Uploads a resolution photograph and submits the issue for citizen verification (`in_progress` → `resolved`). Status now waits for citizen acceptance or reopening.
 
 ---
 
-## 4. Audit-Derived Functional Requirements
+## 4. Functional Requirements
 
-Every requirement maps directly to confirmed baseline defects in `CONTEXT.md` (distinguishing **Baseline Failure** from **JanDrishti Requirement**).
+### 4.1 Android citizen app (native Kotlin + Jetpack Compose)
+- **FR-AND-01 Navigation:** Bottom navigation with Nearby, Toilets, Profile; stack navigation for Report, Camera, Submitted, Report detail, Sign in.
+- **FR-AND-02 Guest mode:** Nearby feed, report details, and public toilets are readable without auth; report submit, support, and profile edits require sign-in.
+- **FR-AND-03 Deterministic nearby feed:** List and schematic map views, radius/area selector (2 km default, expandable to 5 km/10 km), pull-to-refresh, loading / empty / error states with Retry, and distance + status badges.
+- **FR-AND-04 Photo capture:** CameraX in-app capture screen and Android Photo Picker; images saved to app-private storage; no `READ_EXTERNAL_STORAGE`/`WRITE_EXTERNAL_STORAGE` permissions.
+- **FR-AND-05 Deterministic photo checks:** Reject files > 5 MB or non-image MIME; check decodable dimensions (≥ 320 px shortest side); sample average luminance and show a dim-image hint when low. Citizens may still submit.
+- **FR-AND-06 Manual classification:** Six centrally defined categories: Overflowing garbage bin, Blocked storm drain, Illegal waste dumping, Road damage, Public toilet issue, Other civic issue. No automatic suggestion.
+- **FR-AND-07 Citizen-authored report content:** Title (5–120 chars) and description (10–1000 chars) written by the citizen with inline validation hints; no generated text.
+- **FR-AND-08 Location:** Uses Android location APIs with runtime permission; accepts approximate or precise fix; manual "Use this location" fallback (demo default coordinates) and editable address/landmark. Reverse geocoding uses the backend's deterministic locality lookup.
+- **FR-AND-09 Deterministic duplicate suggestions:** Calls `/reports/duplicates` using lat/lng/category (optional title/description tokens) and shows nearby open reports with a factual explanation (category + distance + age). "Support instead" registers support on the existing report. Reports are never auto-merged.
+- **FR-AND-10 Offline-first drafts & outbox:** Room stores the draft and outbox items (photo path, payload, idempotency key, status, attempts, last error). Drafts survive process death. WorkManager uploads photo then report with network constraint, exponential backoff, and idempotency key. UI shows `Draft`, `Queued`, `Uploading`, `Submitted`, `Failed` truthfully.
+- **FR-AND-11 Report tracking & verification:** Timeline, status badges, support button, before/after photos, Accept resolution and Reopen (with reason) for the reporter.
+- **FR-AND-12 Public toilets:** Distance-sorted facilities with filters (All nearby, Free, Wheelchair access, Women's section), open status, amenities, "Get directions" via geo intent, empty/error state with Expand radius and Retry.
+- **FR-AND-13 Auth:** `+91` prefix, 10-digit validation (`[6-9]` first digit), OTP request/verify, resend countdown that never blocks Back/Edit phone, persistent inline errors, no automatic retry of `4xx` responses, secure local token storage (DataStore).
+- **FR-AND-14 Profile:** Guest state with Sign in; signed-in state shows masked phone, editable display name, preferred language picker (10 languages), home ward, report count, "Your reports" list, sign out. Profile completion is optional and never blocks app usage.
+- **FR-AND-15 Design system:** Light blue/lavender background, deep navy primary actions, green success/fixed indicators, warm orange reporting actions, rounded cards, status pills, 48dp touch targets, accessible content descriptions, string resources for localisation.
 
-### 4.1 Onboarding, Auth & Navigation
-- **FR-ONB-01 (`<1s` Startup):** Eliminate blocking splash sleeps and duplicate bootstrap network calls; render app shell immediately with progressive hydration.
-- **FR-ONB-02 (Guest Read-Only Mode):** Unauthenticated citizens can view nearby issues, issue details, and public toilets. Auth is required only for writes (create report, upvote/support, comment, accept/reopen, profile edits).
-- **FR-ONB-03 (Multilingual Picker):** Support English + 9 Indian languages (`hi`, `mr`, `ta`, `te`, `kn`, `bn`, `gu`, `ml`, `pa`), accurate native + English labels, visible scroll affordance, unclipped rows, and dedicated accessible Close button.
-- **FR-ONB-04 (`+91` Phone & OTP UX):** Fixed `+91` prefix, validate `^[6-9]\d{9}$`, keep Back/Change Number active during OTP resend countdowns, render persistent inline errors (`role="alert"`), and **never** auto-retry `4xx` auth responses.
-- **FR-ONB-05 (Location Resilience):** Support coarse and precise browser/OS geolocation with a clear pre-prompt rationale; support manual locality search on the main UI thread accepting short place names (`<=3` comma segments) with geocoder fallback.
-- **FR-ONB-06 (Non-Blocking Profile):** Never gate the Profile view behind forced email/name entry; surface optional completion as a dismissible banner.
+### 4.2 Operator dashboard (React + TypeScript)
+- **FR-OPS-01 Auth:** Phone + OTP login; operator role required (403 shows clear message); session persists in memory/localStorage with refresh; sign out.
+- **FR-OPS-02 Queue:** Summary cards (total, unassigned, awaiting verification, resolved) and filterable table (status, category, search text, pagination).
+- **FR-OPS-03 Detail:** Photo(s), full description, location coordinates/address/landmark/ward, support count, timeline, reporter masked phone.
+- **FR-OPS-04 Actions:** Assign team, move to in review / in progress, reject with mandatory note, post progress update, upload resolution photo and send for citizen verification. Actions disabled when the transition is illegal, mirroring backend rules.
+- **FR-OPS-05 Design:** Desktop-oriented command centre, clean light theme with navy accents, sidebar/topbar, responsive enough for tablet; not a stretched mobile layout.
 
-### 4.2 Photo-First AI Reporting
-- **FR-REP-01 (Direct Photo Entry):** Launch directly into camera/Photo Picker choice without an intermediate splash screen or legacy external storage permissions.
-- **FR-REP-02 (Image Quality Gate):** Flag blurry, severely underexposed/dark, or off-topic images before submission, allowing retake or citizen override with confirmation.
-- **FR-REP-03 (AI Pre-Fill & Searchable Categories):** Replace flat unsearchable 21-item category lists with Gemini top category + searchable category selector (12 concise categories), auto-generated tags (null-safe when empty), drafted description, and landmark suggestion.
-- **FR-REP-04 (Editable Form & Sticky CTA):** Address, landmark, description, category, tags, and map pin remain fully editable; `Submit` CTA sits above safe-area insets and never clips behind mobile navigation bars.
-- **FR-REP-05 (Duplicate Detection):** Surface nearby open reports within configurable radius (e.g., `100m`) ranked by spatial + Gemini semantic similarity with an "Upvote / Add Context Instead" option.
+### 4.3 Backend (FastAPI modular monolith)
+- Versioned `/api/v1`, Pydantic v2 validation, unified error envelope, health check, config endpoint, CORS.
+- OTP auth with hashed OTPs, rate limiting, short-lived JWT access tokens, rotating refresh tokens with reuse detection.
+- Reports CRUD/lifecycle, idempotent creation, supports, duplicate suggestions, operator workflow, citizen verification, media upload with validation, public toilets, localities search/reverse lookup.
+- Deterministic rules only.
+- Structured logging with redaction; secrets from environment.
 
-### 4.3 Offline-First Outbox & Submission
-- **FR-OFF-01 (Draft & Outbox Persistence):** Store in-progress drafts and queued submissions (including compressed image blob) in IndexedDB across browser/app restarts.
-- **FR-OFF-02 (Bounded Timeouts & Idempotency):** Enforce `15–30s` API request timeouts; attach a UUID `Idempotency-Key` per submission so retries cannot duplicate complaints.
-- **FR-OFF-03 (Visible Sync States):** Display explicit `Draft`, `Queued`, `Submitting`, `Submitted`, and `Failed` states with manual retry action.
-
-### 4.4 Discovery & Public Toilets
-- **FR-DIS-01 (Nearby Issues & Toilets):** Map + list views for nearby civic issues and public toilets sorted by distance.
-- **FR-DIS-02 (Resilient Empty/Error States):** Render explicit loading skeletons, retryable failure cards, and `0`-result states with **Expand Radius** (`2km → 5km → 10km`) and **Retry** actions; zero blank screens or broken image placeholders.
-- **FR-DIS-03 (First-Run Zero-Report Safety):** New users with `0` reports receive a clean empty state with a primary "Report Your First Issue" CTA—never crashing on missing timestamps or empty arrays.
-
-### 4.5 Tracking & Verification
-- **FR-TRK-01 (Plain-Language Timeline):** Show chronological status events with human-readable descriptions (optionally summarised by Gemini).
-- **FR-TRK-02 (Before/After Resolution Evidence):** Display original citizen photo side-by-side with operator resolution photo and Gemini Vision advisory comparison.
-- **FR-TRK-03 (Citizen Accept / Reopen):** Only the reporting citizen (or explicit policy timeout outside MVP) transitions `resolved_pending_verification` → `verified_closed` or `reopened`.
+### 4.4 Database (PostgreSQL + PostGIS)
+- Relational model for users, OTP challenges, refresh tokens, reports, media, status events, supports, assignments, verifications, public toilets, idempotency keys.
+- `geography(Point, 4326)` `location` columns on `reports` and `public_toilets`, populated by trigger, GIST-indexed, queried with `ST_DWithin` / `ST_Distance`.
+- Alembic migration includes PostGIS extension and spatial objects.
+- Deterministic rules only.
 
 ---
 
@@ -117,32 +114,39 @@ Every requirement maps directly to confirmed baseline defects in `CONTEXT.md` (d
 
 | Category | Requirement |
 |---|---|
-| **Performance** | Initial interactive shell render `<1.0s` on warm cache / `<2.5s` on fast 4G; photo-to-submitted-report `<30s` user time; API timeouts bounded `15–30s`. |
-| **Security** | HTTPS only; short-lived JWT access tokens (`15m`) + rotating `HttpOnly` refresh cookies; zero production logging of OTPs, tokens, phones, emails, API keys, or exact lat/lng; Gemini keys strictly server-side. |
-| **Privacy** | EXIF GPS/device metadata stripped before upload; least-privilege browser permissions with pre-prompt rationale; accurate privacy disclosure; no MAC/device fingerprinting. |
-| **Accessibility** | Minimum `48px × 48px` (`min-h-12 min-w-12`) touch targets; WCAG AA contrast (`>=4.5:1` text, `>=3:1` UI); meaningful `aria-label`s; true `placeholder` attributes; scalable `rem` typography; flexible wrapping for long Indian-language translations. |
-| **Reliability** | Null-safe JSON parsing across all client/server boundaries; deterministic state transitions; strict schema validation on all Gemini responses. |
+| **Performance** | Nearby dashboard first meaningful frame on cached data < 1s; API p95 < 300 ms locally; image upload capped at 5 MB. |
+| **Reliability** | No lost drafts across restarts; bounded 20–30 s network timeouts; WorkManager retries with backoff; idempotent submissions; all `4xx` never auto-retried. |
+| **Security & Privacy** | HTTPS in production; OTPs stored as HMAC hashes; tokens stored hashed server-side; no PII/credentials/coordinates in production logs; EXIF stripped client-side; no `CALL_PHONE` (geo intent only); no storage permissions with Photo Picker; secrets only in env/Secret Manager. |
+| **Accessibility** | 48dp × 48dp minimum touch targets; meaningful `contentDescription`/`aria-label`; contrast ≥ 4.5:1 body text; text scaling tolerant layouts; accessible form hints. |
+| **Maintainability** | Feature-based Android modules/packages; typed API contracts; shared docs; tests for backend rules; lint/type-checks in CI. |
+| **Localisation** | Android string resources and 10 supported language codes; dashboard English; dates/numbers formatted via platform conventions. |
 
 ---
 
-## 6. MVP Scope (Prioritised)
+## 6. MVP Scope
 
-| Priority | Scope | Included in Hackathon MVP? |
-|---|---|---|
-| **P0 — Essential Citizen Journey** | `<1s` shell startup, guest nearby browsing, `+91` OTP auth (with mock/sandbox provider for demo), photo-first capture/picker, Gemini Vision classification + tags + description + landmark draft, editable report form, idempotent report submission, basic My Reports & status timeline | **Yes — Core Demo** |
-| **P1 — Reliability & Discovery** | IndexedDB draft & offline outbox queue with status badges, nearby issue discovery + radius expansion, public toilet locator, spatial + Gemini semantic duplicate check, null-safe loading/empty/error states | **Yes — Core Reliability** |
-| **P2 — Differentiation** | 9+ Indian language picker & translations, Gemini before/after resolution evidence comparison + citizen Accept/Reopen flow, WCAG AA + `48px` accessibility audit pass, category/status filtering | **Partial in Day-1 (Accept/Reopen + Comparison + Picker shell); full 9-language translation post-P1** |
+### Included (foundation + demo-ready path)
+- **P0:** Guest nearby feed, deterministic nearby report cards/map schematic, photo capture (CameraX) + Photo Picker, manual category/title/description/location form, deterministic photo checks, OTP sign-in, idempotent report submission, confirmation screen, report detail with timeline, support action, public toilets list with filters and directions, profile with reports and language preference.
+- **P1:** Room drafts + outbox, WorkManager sync with retry/backoff and truthful states, deterministic duplicate suggestions with "Support instead", expand-radius empty/error states, operator dashboard queue + detail + actions + resolution upload, citizen Accept/Reopen verification.
+- **P2 (foundation-ready, incremental):** Full translations for all 10 language resources, schematic map pin adjustment, richer caching, notifications.
 
-*Note on `CONTEXT.md` alignment:* `CONTEXT.md` groups offline outbox and guest discovery in P1 while this PRD elevates guest browsing and core submission to P0 and keeps offline outbox + toilet discovery in P1 so a complete end-to-end P0 journey ships first. Non-negotiable security and accessibility foundations (`48px` targets, zero log leaks, server-side Gemini keys, `4xx` no-retry) are built into P0 from line one.
+### Explicitly out of scope
+- Any AI / LLM / ML / computer-vision classification / embeddings / semantic search / generated text / AI image comparison.
+- Government/municipal API integration or official branding claims.
+- Real SMS gateway in local development (dev OTP code; provider adapter is a production follow-up).
+- Payments, chat, live GPS tracking, iOS app, push notifications.
 
 ---
 
 ## 7. Acceptance Criteria
 
-1. **Startup & Guest Mode:** Opening the app as an unauthenticated visitor renders the nearby feed/discover shell in `<1s` without calling auth endpoints or displaying login blockers.
-2. **Auth Validation:** Entering `1234567890` triggers a persistent inline error without calling `/auth/otp/request`; entering a valid `[6-9]XXXXXXXXX` number advances to OTP; tapping Back during the 30s resend timer returns to phone edit immediately; a `400`/`401` OTP response never triggers an automatic retry.
-3. **Photo-First Reporting (`<30s`):** Selecting a photo skips splash screens, invokes Gemini Vision within bounded timeout, pre-fills category/tags/description/landmark, warns if the photo is blurry/dark, keeps all fields editable, and submits cleanly without clipping the `Submit` button on `360×640` mobile viewports.
-4. **Offline & Idempotency:** Disconnecting network before tapping `Submit` saves the report + photo to IndexedDB as `Queued`, survives a page reload, and submits once (single DB row) with `Idempotency-Key` upon reconnection.
-5. **Zero-State & Toilet Discovery:** A brand-new user with `0` reports views a clean empty state on **My Reports**; **Public Toilets** displays distance-sorted entries or an empty/error card with working **Expand Radius** and **Retry** controls.
-6. **Resolution Control:** Uploading an "after" photo moves a report to `resolved_pending_verification` and displays Gemini's comparison summary; status becomes `verified_closed` or `reopened` **only** after explicit citizen action.
-7. **Security & Accessibility:** Production logs contain zero phone numbers, OTPs, tokens, API keys, or precise coordinates; every interactive button/input meets `>=48px × 48px` and has an accessible label.
+1. **Guest browsing:** Fresh install without login shows seeded nearby reports and toilets; no auth wall.
+2. **Photo-first reporting:** Capture or pick an image, select category, write title/description, submit → backend returns tracking code; submitted screen shows it. No AI is invoked anywhere.
+3. **Deterministic photo validation:** Oversized file, unsupported type, tiny image, and dark image produce appropriate inline hints without crashing; dark image still submittable.
+4. **Offline resilience:** With the API unreachable, Submit queues the report locally (`Queued`), survives force-stop/relaunch, and syncs automatically once reachable, creating exactly one server report despite retries.
+5. **Duplicate suggestions:** A same-category open report within 100 m appears with an explanation; tapping "Support instead" increments its support count and does not create a duplicate.
+6. **Auth UX:** Invalid phone formats show persistent inline error; Back works during resend countdown; wrong OTP shows persistent inline error; no automatic request retries after `4xx`.
+7. **Citizen verification:** Operator uploads resolution photo → reporter sees Before/After and resolution note → Accept sets `verified`; Reopen requires a reason and sets `reopened`. Non-reporters receive `403`.
+8. **Toilets:** Filters return appropriate subset; empty state offers radius expansion; "Get directions" opens a geo intent.
+9. **Operator dashboard:** Operator login, filtering, assignment, status update, reject, progress note, resolution upload all work against the real API; illegal transitions are blocked by backend and reflected in UI.
+10. **Privacy:** Server logs contain no OTP, token, phone number, email, or raw coordinates; uploaded photos contain no EXIF metadata.
