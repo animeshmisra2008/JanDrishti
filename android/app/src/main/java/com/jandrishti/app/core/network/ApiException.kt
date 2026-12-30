@@ -108,7 +108,7 @@ object ApiErrorParser {
         )
         else -> ApiException(
             code = ApiException.CODE_UNEXPECTED,
-            message = e.message?.takeIf { it.isNotBlank() } ?: "Something went wrong. Please try again.",
+            message = e.message?.takeIf { it.isNotBlank() } ?: "Couldn't complete that request. Check your connection and try again.",
             httpStatus = 0,
         )
     }

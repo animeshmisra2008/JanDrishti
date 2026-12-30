@@ -17,9 +17,13 @@ backend/venv/
 backend/var/
 backend/*.db
 backend/*.sqlite3
+backend/.coverage
+backend/htmlcov/
+*.log
 
 # --- Android ---
 android/.gradle/
+android/.kotlin/
 android/local.properties
 android/.idea/
 android/build/
@@ -47,4 +51,6 @@ Thumbs.db
 # --- Research artifacts / local context (never commit) ---
 CONTEXT.md
 Rea-Swachhata-MoHUA/
+.unslop-anything/
+.unslopovich/
 *.hprof

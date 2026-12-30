@@ -2,15 +2,25 @@ package com.jandrishti.app.navigation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Wc
+import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Wc
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -23,7 +33,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -33,11 +46,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.jandrishti.app.core.designsystem.JdLavender
-import com.jandrishti.app.core.designsystem.JdNavy
-import com.jandrishti.app.core.designsystem.JdOrange
-import com.jandrishti.app.core.designsystem.JdSlate
-import com.jandrishti.app.core.designsystem.JdWhite
 import com.jandrishti.app.feature.activity.ActivityScreen
 import com.jandrishti.app.feature.authentication.SignInScreen
 import com.jandrishti.app.feature.nearby.NearbyScreen
@@ -47,14 +55,19 @@ import com.jandrishti.app.feature.reports.SubmittedScreen
 import com.jandrishti.app.feature.toilets.ToiletsScreen
 import com.jandrishti.app.feature.tracking.ReportDetailScreen
 
-private data class BottomItem(val route: String, val label: String, val icon: ImageVector)
+private data class BottomItem(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+)
 
 private val bottomItems = listOf(
-    BottomItem(Routes.NEARBY, "Nearby", Icons.Outlined.Home),
-    BottomItem(Routes.TOILETS, "Toilets", Icons.Outlined.Wc),
-    BottomItem(Routes.REPORT, "Report", Icons.Filled.Add),
-    BottomItem(Routes.ACTIVITY, "Activity", Icons.Outlined.History),
-    BottomItem(Routes.PROFILE, "Profile", Icons.Outlined.Person),
+    BottomItem(Routes.NEARBY, "Nearby", Icons.Outlined.Explore, Icons.Filled.Explore),
+    BottomItem(Routes.TOILETS, "Toilets", Icons.Outlined.Wc, Icons.Filled.Wc),
+    BottomItem(Routes.REPORT, "Report", Icons.Outlined.AddAPhoto, Icons.Filled.AddAPhoto),
+    BottomItem(Routes.ACTIVITY, "Activity", Icons.Outlined.History, Icons.Filled.History),
+    BottomItem(Routes.PROFILE, "Profile", Icons.Outlined.Person, Icons.Filled.Person),
 )
 
 @Composable
@@ -65,7 +78,8 @@ fun JanDrishtiApp() {
     val showBottomBar = currentRoute in Routes.bottomBarRoutes
 
     Scaffold(
-        containerColor = com.jandrishti.app.core.designsystem.JdBackground,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
                 JdBottomBar(navController = navController, currentRoute = currentRoute)
@@ -75,7 +89,9 @@ fun JanDrishtiApp() {
         NavHost(
             navController = navController,
             startDestination = Routes.NEARBY,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
         ) {
             composable(Routes.NEARBY) {
                 NearbyScreen(
@@ -83,6 +99,7 @@ fun JanDrishtiApp() {
                     onOpenToilets = { navController.navigateTab(Routes.TOILETS) },
                     onNewReport = { navController.navigateTab(Routes.REPORT) },
                     onOpenProfile = { navController.navigateTab(Routes.PROFILE) },
+                    onSignIn = { navController.navigate(Routes.SIGN_IN) },
                 )
             }
             composable(Routes.TOILETS) {
@@ -174,41 +191,61 @@ private fun NavHostController.navigateTab(route: String) {
 
 @Composable
 private fun JdBottomBar(navController: NavHostController, currentRoute: String?) {
-    NavigationBar(
-        containerColor = JdWhite,
-        tonalElevation = 0.dp,
-    ) {
-        bottomItems.forEach { item ->
-            val selected = currentRoute == item.route
-            NavigationBarItem(
-                selected = selected,
-                onClick = {
-                    if (item.route != currentRoute) navController.navigateTab(item.route)
-                },
-                icon = {
-                    if (item.route == Routes.REPORT) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(JdOrange),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(item.icon, contentDescription = item.label, tint = JdWhite)
+    Column {
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+        ) {
+            bottomItems.forEach { item ->
+                val selected = currentRoute == item.route
+                val isReport = item.route == Routes.REPORT
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = {
+                        if (item.route != currentRoute) navController.navigateTab(item.route)
+                    },
+                    icon = {
+                        if (isReport) {
+                            Box(
+                                modifier = Modifier
+                                    .width(52.dp)
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.tertiary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) item.selectedIcon else item.icon,
+                                    contentDescription = item.label,
+                                    tint = MaterialTheme.colorScheme.onTertiary,
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.icon,
+                                contentDescription = item.label,
+                            )
                         }
-                    } else {
-                        Icon(item.icon, contentDescription = item.label)
-                    }
-                },
-                label = { Text(item.label, style = MaterialTheme.typography.labelSmall) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = JdNavy,
-                    selectedTextColor = JdNavy,
-                    indicatorColor = JdLavender,
-                    unselectedIconColor = JdSlate,
-                    unselectedTextColor = JdSlate,
-                ),
-            )
+                    },
+                    label = {
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected || isReport) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = if (isReport) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = if (isReport) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onPrimaryContainer,
+                        indicatorColor = if (isReport) Color.Transparent else MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = if (isReport) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                )
+            }
         }
     }
 }

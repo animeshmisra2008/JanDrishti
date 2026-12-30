@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.JanDrishti" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/jd_background_dark</item>
+        <item name="android:statusBarColor">@color/jd_background_dark</item>
+        <item name="android:navigationBarColor">@color/jd_surface_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">@color/jd_forest_dark</item>
+    </style>
+
+    <color name="jd_background_dark">#0E130F</color>
+    <color name="jd_surface_dark">#151C16</color>
+    <color name="jd_forest_dark">#6CD97B</color>
+</resources>

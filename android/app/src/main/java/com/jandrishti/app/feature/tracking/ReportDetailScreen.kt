@@ -1,34 +1,48 @@
 package com.jandrishti.app.feature.tracking
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.ThumbUpOffAlt
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -46,23 +61,19 @@ import com.jandrishti.app.core.common.Formatters
 import com.jandrishti.app.core.common.UrlResolver
 import com.jandrishti.app.core.designsystem.ErrorState
 import com.jandrishti.app.core.designsystem.JdButton
-import com.jandrishti.app.core.designsystem.JdCard
-import com.jandrishti.app.core.designsystem.JdFilterChip
-import com.jandrishti.app.core.designsystem.JdGreenDark
-import com.jandrishti.app.core.designsystem.JdGreenSoft
-import com.jandrishti.app.core.designsystem.JdLavender
-import com.jandrishti.app.core.designsystem.JdNavy
 import com.jandrishti.app.core.designsystem.JdOutlinedButton
 import com.jandrishti.app.core.designsystem.JdScreenHeader
 import com.jandrishti.app.core.designsystem.JdSectionCard
-import com.jandrishti.app.core.designsystem.JdSlate
 import com.jandrishti.app.core.designsystem.JdTextField
+import com.jandrishti.app.core.designsystem.JdTheme
 import com.jandrishti.app.core.designsystem.LoadingState
 import com.jandrishti.app.core.designsystem.RemoteImage
 import com.jandrishti.app.core.designsystem.StatusBadge
+import com.jandrishti.app.core.designsystem.statusIcon
 import com.jandrishti.app.core.network.ReportDetail
 import com.jandrishti.app.core.network.TimelineEntry
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportDetailScreen(
     onBack: () -> Unit,
@@ -82,60 +93,98 @@ fun ReportDetailScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = com.jandrishti.app.core.designsystem.JdBackground,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = state.loading && state.report != null,
+            onRefresh = viewModel::load,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 28.dp),
         ) {
-            item { JdScreenHeader(title = "Report details", onBack = onBack) }
-
-            val report = state.report
-            when {
-                state.loading && report == null -> item { LoadingState(message = "Loading report…") }
-                state.error != null && report == null -> item {
-                    ErrorState(message = state.error ?: "Couldn't load this report.", onRetry = viewModel::load)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 28.dp),
+            ) {
+                item {
+                    JdScreenHeader(
+                        title = state.report?.tracking_code?.takeIf { it.isNotBlank() } ?: "Report details",
+                        subtitle = if (state.report != null) "Report tracking" else null,
+                        onBack = onBack,
+                    )
                 }
-                report != null -> {
-                    item { ReportHeader(report) }
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            JdFilterChip(
-                                selected = !state.tabResolved,
-                                onClick = { viewModel.setTabResolved(false) },
-                                label = "Active",
-                            )
-                            JdFilterChip(
-                                selected = state.tabResolved,
-                                onClick = { viewModel.setTabResolved(true) },
-                                label = "Resolved",
-                            )
-                        }
+
+                val report = state.report
+                when {
+                    state.loading && report == null -> item { LoadingState(message = "Loading report…") }
+                    state.error != null && report == null -> item {
+                        ErrorState(message = state.error ?: "Couldn't load this report.", onRetry = viewModel::load)
                     }
-                    if (!state.tabResolved) {
-                        item { ActiveReportBody(report, state.supportBusy, onSupport = {
-                            if (state.session.isSignedIn) viewModel.toggleSupport() else onSignIn()
-                        }) }
-                        item { TimelineCard(report) }
-                    } else {
+                    report != null -> {
                         item {
-                            ResolutionCard(
+                            ReportSummaryHeader(
                                 report = report,
-                                note = state.verificationNote,
-                                onNoteChange = viewModel::onVerificationNoteChange,
-                                verifying = state.verifying,
-                                verificationError = state.verificationError,
-                                onAccept = { viewModel.verify(true) },
-                                onReopen = { viewModel.verify(false) },
-                                onSignIn = onSignIn,
-                                signedIn = state.session.isSignedIn,
+                                supportBusy = state.supportBusy,
+                                onSupport = {
+                                    if (state.session.isSignedIn) viewModel.toggleSupport() else onSignIn()
+                                },
                             )
                         }
-                        item { TimelineCard(report) }
+                        item {
+                            SingleChoiceSegmentedButtonRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                            ) {
+                                SegmentedButton(
+                                    selected = !state.tabResolved,
+                                    onClick = { viewModel.setTabResolved(false) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    colors = SegmentedButtonDefaults.colors(
+                                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        inactiveContainerColor = MaterialTheme.colorScheme.surface,
+                                        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                ) {
+                                    Text("Active")
+                                }
+                                SegmentedButton(
+                                    selected = state.tabResolved,
+                                    onClick = { viewModel.setTabResolved(true) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    colors = SegmentedButtonDefaults.colors(
+                                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        inactiveContainerColor = MaterialTheme.colorScheme.surface,
+                                        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                ) {
+                                    Text("Resolved")
+                                }
+                            }
+                        }
+                        if (!state.tabResolved) {
+                            item { ActiveLocationSection(report) }
+                            item { TimelineCard(report) }
+                        } else {
+                            item {
+                                ResolutionCard(
+                                    report = report,
+                                    note = state.verificationNote,
+                                    onNoteChange = viewModel::onVerificationNoteChange,
+                                    verifying = state.verifying,
+                                    verificationError = state.verificationError,
+                                    onAccept = { viewModel.verify(true) },
+                                    onReopen = { viewModel.verify(false) },
+                                    onSignIn = onSignIn,
+                                    signedIn = state.session.isSignedIn,
+                                )
+                            }
+                            item { TimelineCard(report) }
+                        }
                     }
                 }
             }
@@ -143,83 +192,125 @@ fun ReportDetailScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReportHeader(report: ReportDetail) {
-    Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RemoteImage(
-            url = UrlResolver.resolve(BuildConfig.API_BASE_URL, report.primary_image_url),
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(20.dp)),
-            contentDescription = "Photo of ${report.title}",
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusBadge(status = report.status, label = report.status_label)
-            Text(
-                report.tracking_code,
-                style = MaterialTheme.typography.labelMedium,
-                color = JdNavy,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .then(Modifier)
-                    .padding(horizontal = 4.dp),
-            )
-        }
-        Text(report.title, style = MaterialTheme.typography.headlineSmall, color = JdNavy)
-        Text(
-            "${report.category_label} · ${Formatters.dateTime(report.created_at)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = JdSlate,
-        )
-    }
-}
-
-@Composable
-private fun ActiveReportBody(
+private fun ReportSummaryHeader(
     report: ReportDetail,
     supportBusy: Boolean,
     onSupport: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        JdSectionCard(title = "Description", icon = Icons.Outlined.PhotoCamera) {
-            Text(report.description, style = MaterialTheme.typography.bodyMedium, color = com.jandrishti.app.core.designsystem.JdInk)
-        }
-        JdSectionCard(title = "Location", icon = Icons.Outlined.LocationOn) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(report.address_text, style = MaterialTheme.typography.bodyMedium, color = JdNavy)
-                if (!report.landmark.isNullOrBlank()) {
-                    Text("Landmark: ${report.landmark}", style = MaterialTheme.typography.bodySmall, color = JdSlate)
-                }
-                if (!report.ward.isNullOrBlank()) {
-                    Text(report.ward, style = MaterialTheme.typography.bodySmall, color = JdSlate)
-                }
+        RemoteImage(
+            url = UrlResolver.resolve(BuildConfig.API_BASE_URL, report.primary_image_url),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 10f)
+                .clip(RoundedCornerShape(16.dp)),
+            contentDescription = "Photo of ${report.title}",
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            StatusBadge(status = report.status, label = report.status_label)
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
                 Text(
-                    String.format(java.util.Locale.US, "%.5f, %.5f", report.latitude, report.longitude),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = JdSlate,
+                    text = report.category_label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }
-        JdCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Outlined.ThumbUpOffAlt, contentDescription = null, tint = JdNavy)
-                Column(modifier = Modifier.weight(1f)) {
+        Text(
+            report.title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        if (report.description.isNotBlank()) {
+            Text(
+                report.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                Icons.Outlined.LocationOn,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = listOfNotNull(
+                    report.address_text.takeIf { it.isNotBlank() },
+                    report.ward?.takeIf { it.isNotBlank() },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        JdButton(
+            text = when {
+                supportBusy -> "Updating…"
+                report.has_supported -> "Supported (${report.support_count})"
+                else -> "Support (${report.support_count})"
+            },
+            onClick = onSupport,
+            containerColor = if (report.has_supported) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.tertiary
+            },
+            contentColor = if (report.has_supported) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onTertiary
+            },
+            icon = if (report.has_supported) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUpOffAlt,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun ActiveLocationSection(report: ReportDetail) {
+    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        JdSectionCard(title = "Location details", icon = Icons.Outlined.LocationOn) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    report.address_text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (!report.landmark.isNullOrBlank()) {
                     Text(
-                        "${report.support_count} neighbours supported this",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = JdNavy,
+                        "Landmark: ${report.landmark}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text("Support helps the ward prioritise the issue.", style = MaterialTheme.typography.bodySmall, color = JdSlate)
                 }
-                JdOutlinedButton(
-                    text = when {
-                        supportBusy -> "…"
-                        report.has_supported -> "Supported"
-                        else -> "Support"
-                    },
-                    onClick = onSupport,
-                    icon = if (report.has_supported) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUpOffAlt,
+                if (!report.ward.isNullOrBlank()) {
+                    Text(
+                        report.ward,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    "${String.format(java.util.Locale.US, "%.5f, %.5f", report.latitude, report.longitude)} · Reported ${Formatters.dateTime(report.created_at)}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -238,8 +329,9 @@ private fun ResolutionCard(
     onSignIn: () -> Unit,
     signedIn: Boolean,
 ) {
+    val semantic = JdTheme.semantic
     Column(
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (report.resolution_photo == null) {
@@ -247,7 +339,7 @@ private fun ResolutionCard(
                 Text(
                     "The ward team hasn't uploaded an after photo yet. You'll see it here once they do.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = JdSlate,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             return@Column
@@ -255,26 +347,28 @@ private fun ResolutionCard(
 
         JdSectionCard(title = "Before & after", icon = Icons.Outlined.CheckCircle) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     RemoteImage(
                         url = UrlResolver.resolve(BuildConfig.API_BASE_URL, report.photos.firstOrNull()?.url),
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)),
                         contentDescription = "Before photo",
                     )
-                    Text("Before", style = MaterialTheme.typography.labelMedium, color = JdSlate)
+                    Text("Before", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     RemoteImage(
                         url = UrlResolver.resolve(BuildConfig.API_BASE_URL, report.resolution_photo.url),
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)),
                         contentDescription = "After photo",
                     )
-                    Text("After", style = MaterialTheme.typography.labelMedium, color = JdGreenDark)
+                    Text("After", style = MaterialTheme.typography.labelMedium, color = semantic.verifiedFg)
                 }
             }
             if (!report.resolution_note.isNullOrBlank()) {
                 Spacer(Modifier.height(10.dp))
-                Text(report.resolution_note, style = MaterialTheme.typography.bodyMedium, color = com.jandrishti.app.core.designsystem.JdInk)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(10.dp))
+                Text(report.resolution_note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
 
@@ -284,7 +378,7 @@ private fun ResolutionCard(
                     Text(
                         "Compare the photos. Accept the fix, or reopen with a reason if the issue is still there.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = JdSlate,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     JdTextField(
                         value = note,
@@ -294,6 +388,7 @@ private fun ResolutionCard(
                         minLines = 2,
                         maxLength = 500,
                         error = verificationError,
+                        imeAction = ImeAction.Done,
                     )
                     JdButton(
                         text = if (verifying) "Sending…" else "Accept fix",
@@ -305,23 +400,28 @@ private fun ResolutionCard(
                         text = "Reopen issue",
                         onClick = onReopen,
                         modifier = Modifier.fillMaxWidth(),
+                        contentColor = MaterialTheme.colorScheme.tertiary,
                     )
                 }
             }
             report.verification != null -> JdSectionCard(title = "Your verification", icon = Icons.Outlined.Replay) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         if (report.verification.decision == "accepted") "You accepted the fix." else "You reopened this report.",
                         style = MaterialTheme.typography.titleSmall,
-                        color = JdNavy,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     if (!report.verification.note.isNullOrBlank()) {
-                        Text(report.verification.note, style = MaterialTheme.typography.bodyMedium, color = JdSlate)
+                        Text(
+                            report.verification.note,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     Text(
                         Formatters.dateTime(report.verification.created_at),
                         style = MaterialTheme.typography.bodySmall,
-                        color = JdSlate,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -333,10 +433,10 @@ private fun ResolutionCard(
                         "Sign in as the reporter to verify this resolution."
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = JdSlate,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (!signedIn) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     JdOutlinedButton(text = "Sign in", onClick = onSignIn, modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -346,54 +446,73 @@ private fun ResolutionCard(
 
 @Composable
 private fun TimelineCard(report: ReportDetail) {
+    val events = report.timeline.reversed()
     JdSectionCard(
-        title = "Timeline",
+        title = "Progress timeline",
         icon = Icons.Outlined.History,
-        trailing = "${report.timeline.size} events",
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+        trailing = "${events.size} events",
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            report.timeline.reversed().forEach { event ->
-                TimelineRow(event)
-            }
-            if (report.timeline.isEmpty()) {
-                Text("No updates yet.", style = MaterialTheme.typography.bodyMedium, color = JdSlate)
+        if (events.isEmpty()) {
+            Text("No updates yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Column {
+                events.forEachIndexed { index, event ->
+                    TimelineRow(event = event, isLatest = index == 0, isLast = index == events.lastIndex)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TimelineRow(event: TimelineEntry) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun TimelineRow(event: TimelineEntry, isLatest: Boolean, isLast: Boolean) {
+    val nodeColor = if (isLatest) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(2.dp))
             Icon(
-                Icons.Outlined.CalendarMonth,
+                imageVector = statusIcon(event.to_status),
                 contentDescription = null,
-                tint = JdNavy,
+                tint = nodeColor,
                 modifier = Modifier.size(18.dp),
             )
+            if (!isLast) {
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .weight(1f)
+                        .padding(vertical = 4.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant),
+                )
+            }
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(bottom = if (isLast) 0.dp else 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     Catalogs.statusLabel(event.to_status, event.status_label),
                     style = MaterialTheme.typography.titleSmall,
-                    color = JdNavy,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     "· ${event.actor_role.replaceFirstChar { it.uppercase() }}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = JdSlate,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (!event.note.isNullOrBlank()) {
-                Text(event.note, style = MaterialTheme.typography.bodySmall, color = com.jandrishti.app.core.designsystem.JdInk)
+                Text(event.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
             }
             Text(
                 Formatters.dateTime(event.created_at),
-                style = MaterialTheme.typography.labelSmall,
-                color = JdSlate,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

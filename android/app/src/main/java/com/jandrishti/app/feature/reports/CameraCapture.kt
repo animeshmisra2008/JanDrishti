@@ -13,6 +13,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +22,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -31,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,13 +45,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.jandrishti.app.core.designsystem.JdButton
-import com.jandrishti.app.core.designsystem.JdOrange
-import com.jandrishti.app.core.designsystem.JdWhite
 import java.io.File
 
 /**
@@ -62,6 +71,22 @@ fun CameraCapture(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val view = LocalView.current
+    val darkTheme = isSystemInDarkTheme()
+
+    DisposableEffect(view, darkTheme) {
+        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+        val window = dialogWindow ?: (view.context as? android.app.Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
+        onDispose {
+            if (dialogWindow == null) {
+                controller?.isAppearanceLightStatusBars = !darkTheme
+                controller?.isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
+    }
     var granted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
@@ -110,6 +135,8 @@ fun CameraCapture(
         )
     }
 
+    val shutterColor = MaterialTheme.colorScheme.tertiary
+
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         if (granted) {
             AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
@@ -121,7 +148,7 @@ fun CameraCapture(
             ) {
                 Text(
                     "Camera permission is needed to photograph the issue.",
-                    color = JdWhite,
+                    color = Color.White,
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 JdButton(
@@ -132,22 +159,28 @@ fun CameraCapture(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp).align(Alignment.TopCenter),
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .align(Alignment.TopCenter),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.35f), CircleShape),
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), CircleShape),
             ) {
-                Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = JdWhite)
+                Icon(Icons.Filled.Close, contentDescription = "Close camera", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
             Text(
                 text = "Photograph the issue",
-                color = JdWhite,
+                color = Color.White,
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             )
             Spacer(Modifier.weight(1f))
@@ -157,11 +190,11 @@ fun CameraCapture(
         error?.let { message ->
             Text(
                 text = message,
-                color = JdWhite,
+                color = Color.White,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(Color.Black.copy(alpha = 0.65f))
                     .padding(16.dp),
             )
         }
@@ -170,12 +203,17 @@ fun CameraCapture(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 40.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 28.dp)
                     .size(78.dp)
-                    .border(4.dp, JdWhite, CircleShape)
+                    .border(4.dp, Color.White, CircleShape)
                     .padding(8.dp)
                     .clip(CircleShape)
-                    .background(if (capturing) JdWhite.copy(alpha = 0.5f) else JdOrange)
+                    .background(if (capturing) Color.White.copy(alpha = 0.5f) else shutterColor)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = if (capturing) "Capturing photo" else "Take photo"
+                    }
                     .clickable(enabled = !capturing && imageCapture != null) {
                         val capture = imageCapture ?: return@clickable
                         capturing = true

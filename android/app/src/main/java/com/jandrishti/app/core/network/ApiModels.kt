@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 data class ErrorBody(
     val code: String = "UNKNOWN_ERROR",
-    val message: String = "Something went wrong. Please try again.",
+    val message: String = "Couldn't complete that request. Check your connection and try again.",
     val details: JsonElement? = null,
     val request_id: String? = null,
 )

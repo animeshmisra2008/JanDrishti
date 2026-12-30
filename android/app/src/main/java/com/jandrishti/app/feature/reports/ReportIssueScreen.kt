@@ -1,30 +1,38 @@
 package com.jandrishti.app.feature.reports
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.EditLocationAlt
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.ThumbUpOffAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,32 +53,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jandrishti.app.BuildConfig
 import com.jandrishti.app.core.common.Catalogs
 import com.jandrishti.app.core.common.DraftField
-import com.jandrishti.app.core.common.Formatters
 import com.jandrishti.app.core.common.OutboxState
 import com.jandrishti.app.core.common.UrlResolver
 import com.jandrishti.app.core.designsystem.JdButton
 import com.jandrishti.app.core.designsystem.JdCard
 import com.jandrishti.app.core.designsystem.JdFilterChip
-import com.jandrishti.app.core.designsystem.JdLavender
-import com.jandrishti.app.core.designsystem.JdNavy
-import com.jandrishti.app.core.designsystem.JdOrange
 import com.jandrishti.app.core.designsystem.JdOutlinedButton
 import com.jandrishti.app.core.designsystem.JdPhotoPicker
 import com.jandrishti.app.core.designsystem.JdScreenHeader
 import com.jandrishti.app.core.designsystem.JdSectionCard
-import com.jandrishti.app.core.designsystem.JdSlate
 import com.jandrishti.app.core.designsystem.JdTextField
-import com.jandrishti.app.core.designsystem.JdWhite
+import com.jandrishti.app.core.designsystem.JdTheme
 import com.jandrishti.app.core.designsystem.OutboxStateBadge
 import com.jandrishti.app.core.designsystem.RemoteImage
-import com.jandrishti.app.core.designsystem.StatusBadge
 import com.jandrishti.app.core.network.DuplicateCandidate
 
 @Composable
@@ -84,11 +92,15 @@ fun ReportIssueScreen(
     viewModel: ReportIssueViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showCamera by rememberSaveable { mutableStateOf(false) }
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.addPhotoFromUri(uri)
+    }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.useCurrentLocation()
     }
 
     LaunchedEffect(state.submitted) {
@@ -104,93 +116,38 @@ fun ReportIssueScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = com.jandrishti.app.core.designsystem.JdBackground,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            Surface(color = JdWhite, shadowElevation = 10.dp) {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    when (state.queuedState) {
-                        OutboxState.QUEUED, OutboxState.UPLOADING -> {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutboxStateBadge(state = state.queuedState ?: OutboxState.QUEUED)
-                                Text(
-                                    "Saved on this device. Uploading when online…",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = JdSlate,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            JdOutlinedButton(
-                                text = "View upload activity",
-                                onClick = onOpenActivity,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        OutboxState.FAILED -> {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = com.jandrishti.app.core.designsystem.JdRed)
-                                Text(
-                                    state.queuedError ?: "Upload failed.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = com.jandrishti.app.core.designsystem.JdRed,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            JdButton(
-                                text = if (state.busy) "Retrying…" else "Retry upload",
-                                onClick = viewModel::retryFailed,
-                                loading = state.busy,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        OutboxState.SUBMITTED -> {
-                            Text(
-                                "Submitted. Opening your confirmation…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = com.jandrishti.app.core.designsystem.JdGreenDark,
-                            )
-                        }
-                        else -> {
-                            JdButton(
-                                text = when {
-                                    state.busy -> "Submitting…"
-                                    state.importingPhoto -> "Processing photo…"
-                                    else -> "Submit report"
-                                },
-                                onClick = viewModel::submit,
-                                loading = state.busy,
-                                containerColor = JdOrange,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text(
-                                text = if (state.session.isSignedIn) {
-                                    "Submitting creates a real report and returns a tracking code."
-                                } else {
-                                    "You can fill everything now. Sign-in is required only to submit."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = JdSlate,
-                                modifier = Modifier.padding(top = 6.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding(),
+            contentPadding = PaddingValues(bottom = 28.dp),
         ) {
             item {
                 JdScreenHeader(
                     title = "Report an issue",
-                    subtitle = "A photo, a category and where it is",
+                    subtitle = "Photo, category, and location",
                     onBack = onBack,
                 )
             }
+
+            if (state.queuedState != null && state.queuedState != OutboxState.DRAFT) {
+                item {
+                    OutboxStatusPanel(
+                        queuedState = state.queuedState,
+                        queuedError = state.queuedError,
+                        busy = state.busy,
+                        onOpenActivity = onOpenActivity,
+                        onRetry = viewModel::retryFailed,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
             item {
                 JdSectionCard(
                     title = "Photo of the issue",
@@ -206,10 +163,12 @@ fun ReportIssueScreen(
                         },
                     )
                     state.fieldErrors[DraftField.PHOTOS]?.let {
-                        Text(it, color = com.jandrishti.app.core.designsystem.JdRed, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
+
             if (state.duplicates.isNotEmpty() && !state.duplicatesDismissed) {
                 item {
                     SimilarReportsCard(
@@ -220,13 +179,14 @@ fun ReportIssueScreen(
                     )
                 }
             }
+
             item {
                 JdSectionCard(
-                    title = "What is it?",
-                    icon = Icons.Outlined.ThumbUpOffAlt,
+                    title = "Category",
+                    icon = Icons.Outlined.Category,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Catalogs.categories.chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 row.forEach { category ->
@@ -242,14 +202,16 @@ fun ReportIssueScreen(
                         }
                     }
                     state.fieldErrors[DraftField.CATEGORY]?.let {
-                        Text(it, color = com.jandrishti.app.core.designsystem.JdRed, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(4.dp))
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
+
             item {
                 JdSectionCard(
-                    title = "Describe it",
-                    icon = Icons.Outlined.EditLocationAlt,
+                    title = "Short description",
+                    icon = Icons.Outlined.EditNote,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -260,6 +222,7 @@ fun ReportIssueScreen(
                             placeholder = "e.g. Overflowing bin near Metro Gate 2",
                             error = state.fieldErrors[DraftField.TITLE],
                             maxLength = 120,
+                            imeAction = ImeAction.Next,
                         )
                         JdTextField(
                             value = state.description,
@@ -269,14 +232,16 @@ fun ReportIssueScreen(
                             error = state.fieldErrors[DraftField.DESCRIPTION],
                             minLines = 3,
                             maxLength = 1000,
+                            imeAction = ImeAction.Default,
                         )
                     }
                 }
             }
+
             item {
                 JdSectionCard(
-                    title = "Where is it?",
-                    icon = Icons.Outlined.Search,
+                    title = "Location & landmark",
+                    icon = Icons.Outlined.LocationOn,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -287,6 +252,7 @@ fun ReportIssueScreen(
                             placeholder = "Street, locality",
                             error = state.fieldErrors[DraftField.ADDRESS],
                             maxLength = 255,
+                            imeAction = ImeAction.Next,
                         )
                         JdTextField(
                             value = state.landmark,
@@ -294,28 +260,42 @@ fun ReportIssueScreen(
                             label = "Landmark (optional)",
                             placeholder = "e.g. Opposite the school gate",
                             maxLength = 160,
+                            imeAction = ImeAction.Done,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            JdOutlinedButton(
-                                text = "Use current location",
-                                onClick = viewModel::useCurrentLocation,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        JdOutlinedButton(
+                            text = "Use current location",
+                            onClick = {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                ) == PackageManager.PERMISSION_GRANTED ||
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    viewModel.useCurrentLocation()
+                                } else {
+                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                }
+                            },
+                            icon = Icons.Outlined.MyLocation,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         val lat = state.latitude
                         val lng = state.longitude
                         if (lat != null && lng != null) {
                             Text(
                                 text = "Pinned at ${String.format(java.util.Locale.US, "%.5f", lat)}, ${String.format(java.util.Locale.US, "%.5f", lng)}" +
                                     (state.ward?.let { " · $it" } ?: ""),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = JdSlate,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
                             Text(
                                 "No location pinned yet. Use current location or search a locality.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = com.jandrishti.app.core.designsystem.JdRed,
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                         JdTextField(
@@ -324,27 +304,61 @@ fun ReportIssueScreen(
                             label = "Search locality",
                             placeholder = "e.g. Indiranagar",
                             leadingIcon = Icons.Outlined.Search,
+                            imeAction = ImeAction.Search,
                         )
                         state.locationResults.forEach { result ->
                             Surface(
                                 onClick = { viewModel.onLocationSelected(result) },
-                                color = JdLavender,
+                                color = MaterialTheme.colorScheme.primaryContainer,
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             ) {
-                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                    Text(result.label, style = MaterialTheme.typography.titleSmall, color = JdNavy)
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                    Text(
+                                        result.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
                                     Text(
                                         "Tap to pin this area",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = JdSlate,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                                     )
                                 }
                             }
                         }
                         state.fieldErrors[DraftField.LOCATION]?.let {
-                            Text(it, color = com.jandrishti.app.core.designsystem.JdRed, style = MaterialTheme.typography.bodySmall)
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
+                    }
+                }
+            }
+
+            if (state.queuedState == null || state.queuedState == OutboxState.DRAFT) {
+                item {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                        JdButton(
+                            text = when {
+                                state.busy -> "Submitting…"
+                                state.importingPhoto -> "Processing photo…"
+                                else -> "Submit report"
+                            },
+                            onClick = viewModel::submit,
+                            loading = state.busy,
+                            containerColor = MaterialTheme.colorScheme.tertiary,
+                            contentColor = MaterialTheme.colorScheme.onTertiary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = if (state.session.isSignedIn) {
+                                "Submitting creates a real report and returns a tracking code."
+                            } else {
+                                "Draft saved locally. Sign-in is asked only when submitting."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
                     }
                 }
             }
@@ -352,35 +366,113 @@ fun ReportIssueScreen(
     }
 
     if (showCamera) {
-        CameraCapture(
-            onCaptured = { path ->
-                showCamera = false
-                viewModel.addPhotoFromFile(path)
-            },
-            onClose = { showCamera = false },
-            modifier = Modifier.fillMaxSize(),
-        )
+        Dialog(
+            onDismissRequest = { showCamera = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            CameraCapture(
+                onCaptured = { path ->
+                    showCamera = false
+                    viewModel.addPhotoFromFile(path)
+                },
+                onClose = { showCamera = false },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 
     if (state.showSignInPrompt) {
         AlertDialog(
             onDismissRequest = viewModel::dismissSignInPrompt,
-            title = { Text("Sign in to submit") },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Sign in to submit", color = MaterialTheme.colorScheme.onSurface) },
             text = {
                 Text(
                     "Your draft is saved on this device. Sign in with your mobile number and come back to submit it.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.dismissSignInPrompt()
-                    onSignIn()
-                }) { Text("Sign in") }
+                TextButton(
+                    onClick = {
+                        viewModel.dismissSignInPrompt()
+                        onSignIn()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Sign in", color = MaterialTheme.colorScheme.primary) }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::dismissSignInPrompt) { Text("Not now") }
+                TextButton(
+                    onClick = viewModel::dismissSignInPrompt,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Not now", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             },
         )
+    }
+}
+
+@Composable
+private fun OutboxStatusPanel(
+    queuedState: OutboxState?,
+    queuedError: String?,
+    busy: Boolean,
+    onOpenActivity: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    JdCard(modifier = modifier) {
+        when (queuedState) {
+            OutboxState.QUEUED, OutboxState.UPLOADING -> {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutboxStateBadge(state = queuedState)
+                    Text(
+                        "Saved on this device. Uploading when online…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                JdOutlinedButton(
+                    text = "View upload activity",
+                    onClick = onOpenActivity,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            OutboxState.FAILED -> {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(
+                        Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        queuedError ?: "Upload failed. Check your connection and retry.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                JdButton(
+                    text = if (busy) "Retrying…" else "Retry upload",
+                    onClick = onRetry,
+                    loading = busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            OutboxState.SUBMITTED -> {
+                Text(
+                    "Submitted. Opening your confirmation…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = JdTheme.semantic.verifiedFg,
+                )
+            }
+            else -> Unit
+        }
     }
 }
 
@@ -391,42 +483,87 @@ private fun SimilarReportsCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    JdSectionCard(
-        title = "Possibly the same issue",
-        icon = Icons.Filled.CheckCircle,
-        trailing = "Check before posting",
-        modifier = modifier,
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.NearMe,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "Similar open reports nearby",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Text(
-                "These nearby open reports look related. Nothing is merged automatically — you decide.",
+                "Support an existing report instead, or continue with yours. Nothing is merged automatically.",
                 style = MaterialTheme.typography.bodySmall,
-                color = JdSlate,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
             )
-            candidates.take(3).forEach { candidate ->
-                JdCard(containerColor = JdLavender, borderColor = JdLavender) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RemoteImage(
-                            url = UrlResolver.resolve(BuildConfig.API_BASE_URL, candidate.primary_image_url),
-                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)),
+            candidates.take(3).forEachIndexed { index, candidate ->
+                if (index > 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RemoteImage(
+                        url = UrlResolver.resolve(BuildConfig.API_BASE_URL, candidate.primary_image_url),
+                        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)),
+                        contentDescription = "Photo of ${candidate.title}",
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            candidate.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                candidate.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = JdNavy,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(candidate.reason, style = MaterialTheme.typography.bodySmall, color = JdSlate)
-                        }
-                        TextButton(onClick = { onOpen(candidate.report_id) }) { Text("View") }
+                        Text(
+                            candidate.reason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                        )
+                    }
+                    TextButton(
+                        onClick = { onOpen(candidate.report_id) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            "View",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
-            HorizontalDivider()
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text("Not the same issue, continue", color = JdNavy)
+            HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f))
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(
+                    "Not the same issue, continue",
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }

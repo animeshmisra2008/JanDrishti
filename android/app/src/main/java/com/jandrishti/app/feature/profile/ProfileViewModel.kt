@@ -2,9 +2,11 @@ package com.jandrishti.app.feature.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.jandrishti.app.core.common.AppLocation
 import com.jandrishti.app.core.database.OutboxWithPhotos
 import com.jandrishti.app.core.datastore.SessionPreferences
 import com.jandrishti.app.core.datastore.SessionState
+import com.jandrishti.app.core.location.LocationRepository
 import com.jandrishti.app.core.network.ApiResult
 import com.jandrishti.app.core.network.JanDrishtiApi
 import com.jandrishti.app.core.network.ReportSummary
@@ -21,6 +23,7 @@ import javax.inject.Inject
 
 data class ProfileUiState(
     val session: SessionState = SessionState(),
+    val location: AppLocation = AppLocation.DEMO,
     val myReports: List<ReportSummary> = emptyList(),
     val outbox: List<OutboxWithPhotos> = emptyList(),
     val loadingReports: Boolean = false,
@@ -34,6 +37,7 @@ class ProfileViewModel @Inject constructor(
     private val api: JanDrishtiApi,
     private val preferences: SessionPreferences,
     private val authRepository: AuthRepository,
+    private val locationRepository: LocationRepository,
     outboxRepository: OutboxRepository,
 ) : ViewModel() {
 
@@ -48,6 +52,11 @@ class ProfileViewModel @Inject constructor(
                 if (previous.user?.id != session.user?.id || _state.value.myReports.isEmpty()) {
                     loadReports()
                 }
+            }
+        }
+        viewModelScope.launch {
+            locationRepository.location.collect { location ->
+                _state.update { it.copy(location = location) }
             }
         }
         viewModelScope.launch {
